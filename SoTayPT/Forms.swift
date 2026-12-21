@@ -161,6 +161,7 @@ struct SessionForm: View {
     @State private var repeatDays: Set<Int> = []
     @State private var weeks = 4
     @State private var loaded = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         FormSheet(title: session == nil ? "Thêm buổi tập" : "Sửa buổi tập",
@@ -217,6 +218,7 @@ struct SessionForm: View {
                     Button("Xoá buổi tập", role: .destructive) {
                         ctx.delete(session)
                         Notifier.syncAll(ctx)
+                        dismiss()
                     }
                 }
             }
@@ -272,6 +274,7 @@ struct WorkoutForm: View {
     @State private var items: [LiftItem] = [LiftItem(), LiftItem(), LiftItem()]
     @State private var note = ""
     @State private var loaded = false
+    @Environment(\.dismiss) private var dismiss
 
     var previous: Workout? { client.workouts.sorted { $0.date < $1.date }.last }
 
@@ -284,7 +287,7 @@ struct WorkoutForm: View {
                         HStack {
                             TextField("Bài tập", text: $it.exercise)
                             Menu {
-                                ForEach(Theme.exercises, id: \.self) { e in Button(e) { it.exercise = e } }
+                                ForEach(Theme.exercises, id: \.self) { e in Button(e) { $it.wrappedValue.exercise = e } }
                             } label: { Image(systemName: "list.bullet") }
                         }
                         HStack {
@@ -310,7 +313,7 @@ struct WorkoutForm: View {
                 TextField("Cảm giác, kỹ thuật cần sửa, tăng tạ buổi sau…", text: $note, axis: .vertical).lineLimit(2...5)
             }
             if let workout {
-                Section { Button("Xoá buổi này", role: .destructive) { ctx.delete(workout) } }
+                Section { Button("Xoá buổi này", role: .destructive) { ctx.delete(workout); dismiss() } }
             }
         }
         .onAppear {
@@ -503,9 +506,9 @@ struct ReminderForm: View {
             Toggle("Chọn giờ cụ thể", isOn: $hasTime)
             DatePicker("Ngày", selection: $date, displayedComponents: hasTime ? [.date, .hourAndMinute] : [.date])
             HStack {
-                ForEach([("+1 tuần", 7), ("+2 tuần", 14), ("+1 tháng", 30)], id: \.1) { item in
-                    Button(item.0) { date = Date().adding(days: item.1) }.buttonStyle(.bordered).controlSize(.small)
-                }
+                Button("+1 tuần") { date = Date().adding(days: 7) }.buttonStyle(.bordered).controlSize(.small)
+                Button("+2 tuần") { date = Date().adding(days: 14) }.buttonStyle(.bordered).controlSize(.small)
+                Button("+1 tháng") { date = Date().adding(days: 30) }.buttonStyle(.bordered).controlSize(.small)
             }
             if !hasTime { Text("Thông báo lúc 8:00 sáng ngày đó.").font(.caption).foregroundStyle(.secondary) }
         }

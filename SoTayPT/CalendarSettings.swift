@@ -149,46 +149,53 @@ struct SettingsView: View {
 }
 
 enum Backup {
+    struct PSession: Encodable { let date: Date; let duration: Int; let focus: String; let status: String; let note: String }
+    struct PWorkout: Encodable { let date: Date; let note: String; let items: [LiftItem] }
+    struct PInBody: Encodable {
+        let date: Date; let weight: Double; let smm: Double?; let fatMass: Double?; let pbf: Double?; let bmi: Double?
+        let visceral: Double?; let bmr: Double?; let waist: Double?; let score: Double?; let note: String
+    }
+    struct PReminder: Encodable { let text: String; let date: Date; let done: Bool }
+    struct PDietLog: Encodable { let date: Date; let score: Int?; let text: String }
+    struct PClient: Encodable {
+        let name: String; let phone: String; let gender: String; let birthYear: Int?; let height: Double?
+        let goal: String; let startDate: Date; let health: String; let notes: String
+        let packageTotal: Int?; let packageStart: Date; let packagePrice: String
+        let dietKcal: Double?; let dietProtein: Double?; let dietCarb: Double?; let dietFat: Double?; let dietWater: Double?
+        let breakfast: String; let lunch: String; let snack: String; let dinner: String; let dietNote: String
+        let sessions: [PSession]; let workouts: [PWorkout]; let inbody: [PInBody]
+        let reminders: [PReminder]; let dietLogs: [PDietLog]
+    }
+    struct Root: Encodable { let app: String; let version: Int; let exported: Date; let clients: [PClient] }
+
     static func export(_ clients: [Client]) -> URL? {
-        let iso = ISO8601DateFormatter()
-        func d(_ x: Date) -> String { iso.string(from: x) }
-        let arr: [[String: Any]] = clients.map { c in
-            [
-                "name": c.name, "phone": c.phone, "gender": c.gender, "birthYear": c.birthYear as Any, "height": c.height as Any,
-                "goal": c.goal, "start": d(c.startDate), "health": c.health, "notes": c.notes,
-                "package": ["total": c.pkgTotal as Any, "start": d(c.pkgStart), "price": c.pkgPrice],
-                "diet": ["kcal": c.dietKcal as Any, "protein": c.dietProtein as Any, "carb": c.dietCarb as Any, "fat": c.dietFat as Any,
-                         "water": c.dietWater as Any, "breakfast": c.mealBreakfast, "lunch": c.mealLunch, "snack": c.mealSnack,
-                         "dinner": c.mealDinner, "note": c.dietNote],
-                "sessions": c.sessions.map { ["date": d($0.date), "duration": $0.duration, "focus": $0.focus, "status": $0.status, "note": $0.note] },
-                "workouts": c.workouts.map { w in ["date": d(w.date), "note": w.note,
-                                                   "items": w.items.map { ["exercise": $0.exercise, "sets": $0.sets, "reps": $0.reps, "kg": $0.kg] }] },
-                "inbody": c.inbody.map { ["date": d($0.date), "weight": $0.weight, "smm": $0.smm as Any, "fatMass": $0.fatMass as Any,
-                                          "pbf": $0.pbf as Any, "bmi": $0.bmi as Any, "visceral": $0.visceral as Any, "bmr": $0.bmr as Any,
-                                          "waist": $0.waist as Any, "note": $0.note] },
-                "reminders": c.reminders.map { ["text": $0.text, "date": d($0.date), "done": $0.done] },
-                "dietLogs": c.dietLogs.map { ["date": d($0.date), "score": $0.score as Any, "text": $0.text] },
-            ]
+        let list: [PClient] = clients.map { c in
+            let ss: [PSession] = c.sessions.sorted { $0.date < $1.date }.map {
+                PSession(date: $0.date, duration: $0.duration, focus: $0.focus, status: $0.status, note: $0.note)
+            }
+            let ws: [PWorkout] = c.workouts.sorted { $0.date < $1.date }.map { PWorkout(date: $0.date, note: $0.note, items: $0.items) }
+            let ib: [PInBody] = c.inbodySorted.map {
+                PInBody(date: $0.date, weight: $0.weight, smm: $0.smm, fatMass: $0.fatMass, pbf: $0.pbf, bmi: $0.bmi,
+                        visceral: $0.visceral, bmr: $0.bmr, waist: $0.waist, score: $0.score, note: $0.note)
+            }
+            let rs: [PReminder] = c.reminders.map { PReminder(text: $0.text, date: $0.date, done: $0.done) }
+            let dl: [PDietLog] = c.dietLogs.map { PDietLog(date: $0.date, score: $0.score, text: $0.text) }
+            return PClient(name: c.name, phone: c.phone, gender: c.gender, birthYear: c.birthYear, height: c.height,
+                           goal: c.goal, startDate: c.startDate, health: c.health, notes: c.notes,
+                           packageTotal: c.pkgTotal, packageStart: c.pkgStart, packagePrice: c.pkgPrice,
+                           dietKcal: c.dietKcal, dietProtein: c.dietProtein, dietCarb: c.dietCarb, dietFat: c.dietFat,
+                           dietWater: c.dietWater, breakfast: c.mealBreakfast, lunch: c.mealLunch, snack: c.mealSnack,
+                           dinner: c.mealDinner, dietNote: c.dietNote,
+                           sessions: ss, workouts: ws, inbody: ib, reminders: rs, dietLogs: dl)
         }
-        let root: [String: Any] = ["app": "so-tay-pt", "version": 1, "exported": d(Date()), "clients": arr]
-        let clean = sanitize(root)
-        guard let data = try? JSONSerialization.data(withJSONObject: clean, options: [.prettyPrinted, .sortedKeys]) else { return nil }
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
-        let name = String(format: "so-tay-pt-%04d-%02d-%02d.json", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        enc.dateEncodingStrategy = .iso8601
+        guard let data = try? enc.encode(Root(app: "so-tay-pt", version: 1, exported: Date(), clients: list)) else { return nil }
+        let comps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        let name = String(format: "so-tay-pt-%04d-%02d-%02d.json", comps.year ?? 0, comps.month ?? 0, comps.day ?? 0)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         do { try data.write(to: url); return url } catch { return nil }
-    }
-
-    /// Đổi các giá trị nil (Optional bọc trong Any) thành NSNull để JSON hợp lệ.
-    static func sanitize(_ v: Any) -> Any {
-        let m = Mirror(reflecting: v)
-        if m.displayStyle == .optional {
-            guard let inner = m.children.first?.value else { return NSNull() }
-            return sanitize(inner)
-        }
-        if let d = v as? [String: Any] { return d.mapValues { sanitize($0) } }
-        if let a = v as? [Any] { return a.map { sanitize($0) } }
-        return v
     }
 }
 

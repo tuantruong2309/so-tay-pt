@@ -40,7 +40,7 @@ enum InBodyReader {
             let obs = req.results ?? []
             return obs.compactMap { o -> OCRLine? in
                 guard let t = o.topCandidates(1).first?.string else { return nil }
-                return OCRLine(text: t, folded: fold(t), box: o.boundingBox)
+                return OCRLine(text: t, folded: InBodyReader.fold(t), box: o.boundingBox)
             }
         }.value
         return (parse(lines), lines.map(\.text))
